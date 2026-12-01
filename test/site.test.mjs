@@ -96,7 +96,7 @@ test('the page: no pop-ups, no initials, a consensus threshold of 10, the in-pag
   assert.ok(!/\balert\(|\bconfirm\(|\bprompt\(|<dialog|showModal/.test(js), 'no pop-ups');
   assert.ok(!/initials/i.test(js.replace(/never initials/gi, '')), 'no initials');
   assert.match(js, /const NEED = 10;/);
-  assert.ok(js.includes('Not enough lists yet'));
+  assert.ok(js.includes('No lists yet') && js.includes('early results'), 'no lists: a nudge; under 10: early results (Stage B)');
   for (const k of ["['x', 'X']", "['bsky', 'Bluesky']", "['fb', 'Facebook']", "['wa', 'WhatsApp']", "['reddit', 'Reddit']", "['telegram', 'Telegram']"]) assert.ok(js.includes(k), k);
   // The share image is the server's (headshots through our own proxy), two sizes, saved or shared as a file.
   assert.ok(js.includes("API + 'image/' + L.id + '.png'"), 'the share image comes from the tier-lists server');
@@ -214,7 +214,7 @@ test('Stage A: hero, quick boards, preset tiers, placement bar, names never cut'
   assert.ok(!D.templates.find((t) => t.slug === 'best-players-of-the-1990s').tiers, 'others: S to D');
   for (const t of D.templates) assert.match(t.cta, /^Rank /, t.slug);
   // Random hero and three cards per load, never the last hero; Resume / Publish wording.
-  assert.ok(js.includes("drawDebates(usable, 4, H.inSeasonWeight || 3, store.get('tl-last-hero'))"));
+  assert.ok(js.includes("drawDebates(week, 4, H.inSeasonWeight || 3, store.get('tl-last-hero'))"));
   assert.ok(js.includes("'Publish your list'"));
   // No gradients in the homepage section.
   const homeCss = css.slice(css.indexOf('/* The homepage (Jorge'), css.indexOf('/* The template list */'));
@@ -231,4 +231,39 @@ test('Stage A: hero, quick boards, preset tiers, placement bar, names never cut'
   assert.match(css, /\.selbar\{position:sticky;bottom:0/);
   assert.ok(!/\.tile \.nm\{[^}]*ellipsis/.test(css), 'tile names are never cut');
   assert.ok(!/class="faces"|'faces'/.test(js), 'no headshot strips');
+});
+
+test('Stage B: by the numbers, fan results, challenge and remix, stats, weekly set, recurring boards, counts', async () => {
+  const js = read('public/app.js'), css = read('public/style.css');
+  // 7. By the numbers, side by side, closest calls in varied sentences.
+  assert.ok(js.includes("'By the numbers'") && js.includes('function numbersSplit(') && js.includes('function sideBySide(') && js.includes('function closestCalls('));
+  // 8. Fan results: counts, early results, the nudge at 0, most divisive.
+  assert.ok(js.includes("'Most divisive players'") && js.includes("See the fans' results ("));
+  // 9. Challenge (its own draft) and Remix (its own draft).
+  assert.ok(js.includes("'Challenge this list'") && js.includes("'tl-ch-' + CH.id") && js.includes("via: 'challenge'"));
+  assert.ok(js.includes("'Remix this board'") && js.includes("'tl-remix-' + remixT.slug") && js.includes("via: 'remix', from: T.remix"));
+  // 10. Stats: scope labelled, our data only.
+  assert.ok(js.includes('function statsPanel(') && js.includes("BASE + 'stats/' + T.slug + '.json'"));
+  const T = JSON.parse(read('public/templates.json')).templates;
+  for (const t of T.filter((x) => x.stats)) {
+    const S = JSON.parse(read('public/stats/' + t.slug + '.json'));
+    assert.ok(S.scope && /our data as of/i.test(S.scope), t.slug + ': scope labelled');
+    assert.ok(Object.keys(S.players).length >= 10, t.slug + ': players with stats');
+    for (const [id, v] of Object.entries(S.players)) assert.ok(t.players.some((r) => r[0] === id) && v.gp > 0, t.slug + ' ' + id);
+  }
+  assert.deepEqual(T.filter((x) => x.stats).map((x) => x.slug).sort(), T.filter((x) => x.logo || x.slug === '2026-27-mvp-race' || x.slug === '2026-27-rookie-of-the-year-race').map((x) => x.slug).sort(), 'stats: MVP, Rookie and the franchise boards');
+  const russell = JSON.parse(read('public/stats/celtics-all-time.json')).players['bill-russell'];
+  assert.equal(russell.stl, null, 'no steals kept before 1973-74: no number, never 0');
+  assert.ok(russell.honors.includes('11 titles'), 'Russell: 11 titles with Boston');
+  // 11. The weekly set: same for everyone in a week, overridable.
+  const H = JSON.parse(read('public/hero.json'));
+  assert.ok(H.weekly && H.weekly.size >= 4 && typeof H.weekly.override === 'object');
+  assert.ok(js.includes('function weeklySet(') && js.includes("timeZone: 'Europe/Madrid'"));
+  // 12. Recurring boards: MVP and Rookie.
+  assert.deepEqual(T.filter((x) => x.recurring).map((x) => x.slug).sort(), ['2026-27-mvp-race', '2026-27-rookie-of-the-year-race']);
+  assert.ok(js.includes("'Start from it'") && js.includes('Who moved since'));
+  // 13. Counts: the hero event carries only the kind and the board.
+  assert.ok(js.includes("JSON.stringify({ kind: 'hero', slug: T.slug })"));
+  assert.ok(css.includes('.cmp-row') && !/gradient/.test(css.slice(css.indexOf('Stage B (Jorge'))), 'Stage B styles, flat');
+  assert.ok(!/[\u2013\u2014]/.test(js.slice(js.indexOf('Stage B helpers'), js.indexOf('one published list ='))), 'no long dashes in the new sentences');
 });

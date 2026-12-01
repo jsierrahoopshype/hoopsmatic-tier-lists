@@ -1,5 +1,5 @@
 {
- "_about": "The homepage's debates (Jorge, Nov 26, 2026): each a question fans really argue about, the board it opens and the player it puts in play (his headshot, and the hero's tier buttons place him on that board). On every page load the hero and the three featured cards are drawn at random from here, no repeats on one page, the hero never the visitor's last one; months = when the debate is in season (weighted up then, inSeasonWeight times; 2 since Nov 26, nine in-season debates since Nov 27). scripts/build-templates.mjs checks every board and player and copies this to public/hero.json.",
+ "_about": "The homepage's debates (Jorge, Nov 26, 2026): each a question fans really argue about, the board it opens and the player it puts in play (his headshot, and the hero's tier buttons place him on that board). On every page load the hero and the three featured cards are drawn at random from here, no repeats on one page, the hero never the visitor's last one; months = when the debate is in season (weighted up then, inSeasonWeight times; 2 since Nov 26, nine in-season debates since Nov 27). scripts/build-templates.mjs checks every board and player and copies this to public/hero.json. weekly (Stage B, Nov 26, 2026): each week (Monday to Sunday, Madrid) a set of `size` debates is this week's featured set, drawn by the calendar (the same for everyone that week, in-season debates weighted up); the hero and the three cards are drawn from it on every load. override: {\"YYYY-MM-DD\" (that week's Monday): [debate ids]} sets a week by hand.",
  "inSeasonWeight": 2,
  "debates": [
   {
@@ -257,5 +257,9 @@
     4
    ]
   }
- ]
+ ],
+ "weekly": {
+  "size": 8,
+  "override": {}
+ }
 }

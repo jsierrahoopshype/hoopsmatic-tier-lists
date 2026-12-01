@@ -267,3 +267,30 @@ a.tile:hover .ph{box-shadow:0 0 0 2px var(--gold)}
 }
 @media (min-width:861px){ .cards{grid-template-columns:1fr 1fr 1fr} }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+/* ---------- Stage B (Jorge, Nov 26, 2026): by the numbers, challenge, who moved, divisive, stats, reopen ---------- */
+.note-s{color:var(--dim);font-size:12px;margin:0 0 8px}
+.call{color:var(--text);font-size:14px;margin:0 0 8px;max-width:60rem}
+.cmp{display:grid;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:6px}
+.cmp-row{display:grid;grid-template-columns:42px minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid var(--line)}
+.cmp-row:last-of-type{border-bottom:0}
+.cmp-head{background:var(--panel2);font-family:var(--display);font-size:12px;letter-spacing:.4px}
+.cmp-head b{padding:6px 8px;color:var(--text);font-weight:500}
+.cmp-t{display:flex;align-items:center;justify-content:center;font-family:var(--display);font-size:12px;font-weight:700;color:#fff;padding:4px 2px;text-align:center;overflow-wrap:anywhere;line-height:1.1}
+.cmp-head .cmp-t{background:none}
+.cmp-cell{display:flex;flex-wrap:wrap;gap:4px;padding:6px;align-content:flex-start;border-left:1px solid var(--line);min-height:36px}
+.cmp-cell .empty{font-size:11px;color:var(--dim)}
+.cmp-key{font-size:11px;color:var(--dim);margin:0;padding:6px 8px;background:var(--panel2)}
+.nchip{display:inline-block;font-family:var(--display);font-size:12px;line-height:1.2;padding:3px 7px;border-radius:999px;background:#1b1b38;color:var(--ink);border:1px solid var(--line);overflow-wrap:anywhere}
+a.nchip:hover{color:var(--text)}
+.nchip.off{border-color:#55557f}
+.nchip.big{background:var(--gold);color:#111;border-color:var(--gold);font-weight:600}
+.move-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:0 0 8px}
+.move-row b{font-family:var(--display);font-size:12px;letter-spacing:.4px;min-width:6.5em;color:var(--text)}
+.move-row.up b{color:#3fbf6a}.move-row.down b{color:#e0605a}
+.divisive .row{grid-template-columns:52px 1fr}
+.divisive .nm small{display:block;white-space:normal}
+.reopen{font-size:13px;color:var(--dim);margin:0 0 10px}
+.stats-panel{padding:6px 2px 2px;border-top:1px solid var(--line);margin-top:6px}
+.stats-line{margin:0 0 3px;font-size:13px;color:var(--text);line-height:1.35}
+.stats-scope{margin:2px 0 0;font-size:11px;color:var(--dim)}
+.tools .btn.ghost{margin-left:0}

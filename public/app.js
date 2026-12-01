@@ -196,7 +196,7 @@
   // ================= the homepage =================
   // HOMEPAGE (Jorge, Nov 26, 2026). A debate fans really argue about leads:
   // on every load the hero and three featured cards are drawn at random from
-  // the curated debates (public/hero.json, from rules/hero.json), no repeats
+  // this week's set of the curated debates (weeklySet below) (public/hero.json, from rules/hero.json), no repeats
   // on one page, the hero never the one this browser saw last, in-season
   // debates weighted up. The hero: the question big, the player's headshot
   // on light grey, the board's tiers as buttons (a tap places him, saves the
@@ -217,6 +217,28 @@
     }
     return out;
   }
+  // WEEKLY FEATURED SET (Stage B, Jorge, Nov 26, 2026): each week (Monday to
+  // Sunday, Madrid time) `weekly.size` debates are this week's set, the same
+  // for everyone: weekly.override["<that Monday>"] when set by hand, else a
+  // draw seeded by the week (in-season debates weighted up). The hero and the
+  // three cards are drawn from it on every load (from the rest if it runs short).
+  function weekOf(d = new Date()) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' }).formatToParts(d).map((x) => [x.type, x.value]));
+    const back = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.weekday);
+    return new Date(Date.UTC(+p.year, +p.month - 1, +p.day) - back * 86400000).toISOString().slice(0, 10);
+  }
+  function hash32(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  function weeklySet(list, W, weight, d = new Date()) {
+    const size = (W && W.size) || 0;
+    if (!size || list.length <= size) return list;
+    const wk = weekOf(d), hand = W.override && Array.isArray(W.override[wk]) ? W.override[wk] : null;
+    if (hand) { const set = list.filter((x) => hand.includes(x.id)); if (set.length) return set; }
+    const month = new Date(wk + 'T12:00:00Z').getUTCMonth() + 1;
+    // A weighted draw without repeats, the same for every visitor that week:
+    // each debate's key is u^(1/w), u from the week and its id; the biggest keys win.
+    const key = (x) => Math.pow((hash32(wk + '|' + x.id) + 1) / 4294967297, 1 / (x.months && x.months.includes(month) ? weight : 1));
+    return list.slice().sort((a, b) => key(b) - key(a) || a.id.localeCompare(b.id)).slice(0, size);
+  }
   function resumeText(T, d) {
     const size = d.size || QUICK, placed = Object.keys(d.place).length;
     const shown = new Set(T.players.slice().sort((a, b) => a[5] - b[5]).slice(0, size).map((r) => r[0]));
@@ -232,7 +254,10 @@
     try { C = await api('counts'); } catch (e) { /* counts are a nicety */ }
     const counts = C.counts || {};
     const usable = (H.debates || []).filter((x) => { const T = templateOf(x.board); return T && T.players.some((r) => r[0] === x.player); });
-    const [hero, ...feat] = drawDebates(usable, 4, H.inSeasonWeight || 3, store.get('tl-last-hero'));
+    const week = weeklySet(usable, H.weekly, H.inSeasonWeight || 3);
+    let picks = drawDebates(week, 4, H.inSeasonWeight || 3, store.get('tl-last-hero'));
+    if (picks.length < 4) picks = picks.concat(drawDebates(usable.filter((x) => !picks.includes(x)), 4 - picks.length, H.inSeasonWeight || 3));
+    const [hero, ...feat] = picks;
     if (hero) {
       store.set('tl-last-hero', hero.id);
       const T = templateOf(hero.board), p = P(T.players.find((r) => r[0] === hero.player));
@@ -253,6 +278,8 @@
           const b = el('button', 'choice', n); b.type = 'button'; b.style.setProperty('--c', colors[i]);
           b.addEventListener('click', () => {
             if (!draftOf(T.slug)) store.set('tl-rank-' + T.slug, { size: QUICK, tiers: names.map((x) => ({ name: x })), place: { [p.id]: i }, from: 'hero' });
+            // The count of drafts started from the hero (a total per board and day, nothing else).
+            try { fetch(API + 'event', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'hero', slug: T.slug }) }); } catch (e) { /* a count is a nicety */ }
             location.href = BASE + T.slug + '/';
           });
           row.appendChild(b);
@@ -331,18 +358,24 @@
   // placed stays placed and in his tier when the view gets smaller. Publish
   // from 5 placed (or the whole pool, if smaller); unplaced players do not count.
   // Everything autosaves (placements, tiers, size) in this browser.
-  function rank(T) {
-    const all = T.items || T.players.map(P);
+  // CHALLENGE (Stage B): opt.challenge = a published list: the same players
+  // and the same tiers, a fresh draft of its own (tl-ch-<id>), published with
+  // via "challenge"; the new list's page then shows the differences.
+  function rank(T, opt = {}) {
+    const CH = opt.challenge || null;
+    const chTiers = CH ? tiersOf(CH.tiers) : null;
+    const chIds = CH ? new Set(chTiers.flatMap((x) => x.ids)) : null;
+    const all = (T.items || T.players.map(P)).filter((p) => !chIds || chIds.has(p.id));
     const byAll = new Map(all.map((p) => [p.id, p]));
     const order = T.items ? all : all.slice().sort((a, b) => (a.rank || 1e6) - (b.rank || 1e6));
-    const sizes = T.items ? [all.length] : sizesOf(all.length);
-    const KEY = 'tl-rank-' + T.slug;
+    const sizes = T.items || CH ? [all.length] : sizesOf(all.length);
+    const KEY = CH ? 'tl-ch-' + CH.id : 'tl-rank-' + T.slug;
     const saved = store.get(KEY) || {};
     let size = sizes.includes(saved.size) ? saved.size : sizes[0];
     const need = Math.min(5, all.length);
     let uid = 0;
     const mk = (name) => ({ key: 't' + (++uid), name });
-    const preset = tiersFor(T);
+    const preset = CH ? chTiers.map((x) => x.name) : tiersFor(T);
     let tiers = Array.isArray(saved.tiers) && saved.tiers.length >= TIER_MIN && saved.tiers.length <= TIER_MAX
       ? saved.tiers.map((x) => mk(String(x.name || '').slice(0, TIER_NAME_MAX))) : preset.map(mk);
     // Saved placements: by tier position (old saves by S to D letter).
@@ -363,11 +396,36 @@
     let sel = null;
 
     app.textContent = '';
-    if (!T.make) app.appendChild(tabs('rank', T.slug));
-    app.appendChild(el('h1', null, T.title));
-    const sub = el('p', 'subtitle', (T.blurb ? T.blurb + ' ' : ''));
+    if (!T.make) app.appendChild(tabs(CH ? '' : 'rank', T.slug));
+    app.appendChild(el('h1', null, CH ? `Challenge: ${T.title}` : T.title));
+    const sub = el('p', 'subtitle', CH ? `The same ${all.length} ${T.items ? 'items' : 'players'} and the same tiers as ${CH.name ? CH.name + "'s" : 'this fan\'s'} list. Rank them your way, publish, and see where you differ. ` : (T.blurb ? T.blurb + ' ' : ''));
     sub.appendChild(el('span', null, matchMedia('(pointer: coarse)').matches ? 'Tap a player, then tap his tier.' : 'Drag players into tiers, or click a player and then a tier.'));
     app.appendChild(sub);
+    // RECURRING BOARDS (Stage B): the MVP and Rookie races change through the
+    // season. With a list published here before, offer to start from it (its
+    // tiers and placements, replacing the draft; players since dropped from
+    // the pool are left out).
+    if (T.recurring && !CH) {
+      const prev = history().filter((h) => h.slug === T.slug).pop();
+      if (prev) {
+        const row = el('p', 'reopen');
+        row.append(`Your last list here is from ${fmtDate(prev.at)}. `);
+        const bt = el('button', 'linkbtn', Object.keys(place).length ? 'Start from it (replaces what you have placed now)' : 'Start from it'); bt.type = 'button';
+        bt.addEventListener('click', async () => {
+          bt.disabled = true;
+          try {
+            const L = await api('list/' + prev.id); const ts = tiersOf(L.tiers);
+            tiers = ts.map((x) => mk(String(x.name).slice(0, TIER_NAME_MAX))); place = {};
+            ts.forEach((x, i) => { for (const id of x.ids) if (byAll.has(id)) place[id] = tiers[i].key; });
+            setView(); save(); drawTiers(); render(); row.remove();
+          } catch (e) { row.textContent = "That list couldn't load. It may have been removed."; }
+        });
+        row.appendChild(bt); app.appendChild(row);
+      }
+    }
+    // STATS PANEL (Stage B): MVP and Rookie races, franchise boards (public/stats/<slug>.json, our data only).
+    let STATS = null, statsOpen = false;
+    if (T.stats && !T.items) fetch(BASE + 'stats/' + T.slug + '.json').then((r) => (r.ok ? r.json() : null)).then((j) => { STATS = j; if (sel) render(); }).catch(() => {});
     const boardHost = el('div'); app.appendChild(boardHost);
     let b = null, zones = {};
     // Tiers: behind "Edit tiers". Rename any, add or remove (2 to 10).
@@ -419,7 +477,7 @@
     const selbar = el('div', 'selbar hide'); selbar.setAttribute('aria-live', 'polite'); selbar.setAttribute('role', 'group'); selbar.setAttribute('aria-label', 'Place the picked player');
     app.appendChild(selbar);
 
-    const save = () => store.set(KEY, { size, tiers: tiers.map((x) => ({ name: x.name })), place: Object.fromEntries(Object.entries(place).map(([id, k]) => [id, tiers.findIndex((x) => x.key === k)]).filter(([, i]) => i >= 0)) });
+    const save = () => store.set(KEY, { size, tiers: tiers.map((x) => ({ name: x.name })), place: Object.fromEntries(Object.entries(place).map(([id, k]) => [id, tiers.findIndex((x) => x.key === k)]).filter(([, i]) => i >= 0)), ...(saved.from ? { from: saved.from } : {}) });
     function drawTiers() {
       const built = board('edit', tiers.map((x) => x.name || ' '), tiers.map((x) => x.key));
       boardHost.textContent = ''; boardHost.appendChild(built.b); b = built.b; zones = built.zones;
@@ -472,6 +530,13 @@
         x.addEventListener('click', () => { if (place[p.id]) move(p.id, ''); else { const id = sel; sel = null; render(); app.querySelector(`.tile[data-id="${id}"]`)?.focus(); } });
         top.appendChild(x);
         selbar.appendChild(top);
+        const st = STATS && STATS.players && STATS.players[p.id];
+        if (st) {
+          const tg = el('button', 'linkbtn stats-toggle', statsOpen ? 'Hide stats' : 'Stats'); tg.type = 'button'; tg.setAttribute('aria-expanded', String(statsOpen));
+          tg.addEventListener('click', () => { statsOpen = !statsOpen; render(); selbar.querySelector('.stats-toggle')?.focus(); });
+          top.insertBefore(tg, x);
+          if (statsOpen) selbar.appendChild(statsPanel(st, STATS));
+        }
         const btns = el('div', 'sel-tiers');
         const colors = tierColors(tiers.length);
         tiers.forEach((tr, i) => {
@@ -547,9 +612,12 @@
       const out = tiers.map((x) => ({ name: x.name.trim(), ids: all.filter((p) => place[p.id] === x.key).map((p) => p.id) }));
       pub.disabled = true; note.classList.remove('err'); note.textContent = 'Publishing...';
       try {
-        const r = T.make ? await api('custom', { device: device(), title: T.title, name: name.value.trim() || null, items: T.make, tiers: out })
-          : await api('publish', { device: device(), slug: T.slug, name: name.value.trim() || null, tiers: out });
-        if (T.make) { store.set('tl-make', null); if (T.idea) store.set('tl-ideas-used', [...usedIdeas(), T.idea].slice(-200)); }
+        const r = T.make ? await api('custom', { device: device(), title: T.title, name: name.value.trim() || null, items: T.make, tiers: out, ...(T.remix ? { via: 'remix', from: T.remix } : {}) })
+          : await api('publish', { device: device(), slug: T.slug, name: name.value.trim() || null, tiers: out, ...(CH ? { via: 'challenge' } : saved.from === 'hero' ? { via: 'hero' } : {}) });
+        if (T.make) { store.set(T.draftKey || 'tl-make', null); if (T.idea) store.set('tl-ideas-used', [...usedIdeas(), T.idea].slice(-200)); }
+        if (CH) { store.set(KEY, null); const m = store.get('tl-challenged') || {}; m[r.id] = CH.id; store.set('tl-challenged', Object.fromEntries(Object.entries(m).slice(-50))); }
+        // This browser's lists by board (the recurring boards' "Start from it" and "Who moved").
+        store.set('tl-history', [...history(), { id: r.id, slug: T.make ? 'c:' + r.cid : T.slug, at: Date.now() }].slice(-100));
         store.set('tl-name', name.value.trim());
         // Lists published from this browser: their page says "your list".
         store.set('tl-mine', [...(store.get('tl-mine') || []), r.id].slice(-50));
@@ -567,6 +635,91 @@
     });
     drawTiers();
     render();
+  }
+
+  // ================= Stage B helpers =================
+  // A list's tiers as [{name, ids}], top first (old lists: S to D).
+  const tiersOf = (t) => (Array.isArray(t) ? t.map((x) => ({ name: String(x.name), ids: Array.isArray(x.ids) ? x.ids : [] })) : TIERS.map((n) => ({ name: n, ids: (t && t[n]) || [] })));
+  const history = () => (Array.isArray(store.get('tl-history')) ? store.get('tl-history') : []);
+  // A placement's score: the top tier 100, the bottom 0 (the consensus scale).
+  const scoreAt = (i, k) => (k > 1 ? (100 * (k - 1 - i)) / (k - 1) : 100);
+  function nameChip(p, cls) {
+    const a = el(p.link ? 'a' : 'span', 'nchip' + (cls ? ' ' + cls : ''), p.name); if (p.link) a.href = p.link; return a;
+  }
+  // The stats panel for one player (inside the placement bar; scope labelled).
+  function statsPanel(st, S) {
+    const box = el('div', 'stats-panel');
+    const n = (v, lab) => (v == null ? null : `${Number(v).toFixed(1)} ${lab}`);
+    const pc = (v, lab) => (v == null ? null : `${Number(v).toFixed(1)}% ${lab}`);
+    const parts = S.kind === 'season'
+      ? [`${st.gp} ${st.gp === 1 ? 'game' : 'games'}`, n(st.pts, 'pts'), n(st.reb, 'reb'), n(st.ast, 'ast'), n(st.stl, 'stl'), n(st.blk, 'blk'), pc(st.fg, 'FG'), pc(st.tp, '3P')]
+      : [st.yrs, `${st.seasons} ${st.seasons === 1 ? 'season' : 'seasons'}`, `${st.gp} games`, n(st.pts, 'pts'), n(st.reb, 'reb'), n(st.ast, 'ast'), pc(st.fg, 'FG'), pc(st.tp, '3P')];
+    box.appendChild(el('p', 'stats-line', parts.filter(Boolean).join(' · ')));
+    if (S.kind === 'season' && st.team) box.appendChild(el('p', 'stats-line', st.rec ? `${st.team}: ${st.rec}` : st.team));
+    if (S.kind === 'team') box.appendChild(el('p', 'stats-line', st.honors && st.honors.length ? st.honors.join(' · ') : 'No major honors with this team.'));
+    box.appendChild(el('p', 'stats-scope', S.scope));
+    return box;
+  }
+  // BY THE NUMBERS (Stage B, Jorge, Nov 26, 2026): the players of a list in
+  // the order the pool was picked (its data order), cut into the list's own
+  // tiers, the same number in each. id -> tier index.
+  function numbersSplit(T, tiers) {
+    const rank = new Map(T.players.map((r) => [r[0], r[5] || 1e6]));
+    const ids = tiers.flatMap((x) => x.ids).filter((id) => rank.has(id)).sort((a, b) => rank.get(a) - rank.get(b));
+    const out = new Map(); let at = 0;
+    tiers.forEach((x, i) => { const n = x.ids.filter((id) => rank.has(id)).length; for (const id of ids.slice(at, at + n)) out.set(id, i); at += n; });
+    return { order: ids, at: out };
+  }
+  // One or two sentences on the closest calls, worded by the list's id.
+  function closestCalls(T, tiers, split, byId, seed, mine) {
+    const h = hash32(seed || T.slug), out = [];
+    const nm = (id) => { const p = byId.get(id); return p ? p.name : id; };
+    // The top tier's line: the last player in, by the numbers, and the first one out.
+    const n0 = tiers[0].ids.filter((id) => split.at.has(id)).length;
+    const a = split.order[n0 - 1], b = split.order[n0];
+    if (a && b && tiers.length > 1) {
+      const t0 = tiers[0].name;
+      out.push([
+        `By the numbers, ${nm(a)} is the last one into ${t0} and ${nm(b)} the first one left out.`,
+        `The closest call at the top: ${nm(a)} edges ${nm(b)} for the last ${t0} spot.`,
+        `${nm(b)} sits one spot behind ${nm(a)}, right at the edge of ${t0}.`,
+      ][h % 3]);
+    }
+    if (mine) {
+      let best = null;
+      tiers.forEach((x, i) => { for (const id of x.ids) { const j = split.at.get(id); if (j == null) continue; const d = Math.abs(i - j); if (d && (!best || d > best.d)) best = { id, i, j, d }; } });
+      if (best) out.push([
+        `Your biggest break from the numbers: ${nm(best.id)}, ${tiers[best.i].name} on your list and ${tiers[best.j].name} by the numbers.`,
+        `Nobody on your list strays further from the numbers than ${nm(best.id)} (${tiers[best.i].name} for you, ${tiers[best.j].name} by the data).`,
+        `${nm(best.id)} is where you and the numbers part ways most: ${tiers[best.i].name} against ${tiers[best.j].name}.`,
+      ][(h >>> 3) % 3]);
+      else out.push(['You and the numbers agree on every tier.', 'Your list matches the numbers tier for tier.', 'Not one player apart: your list is the numbers.'][(h >>> 3) % 3]);
+    }
+    return out;
+  }
+  // Two lists side by side, tier by tier (yours | the other), with the
+  // biggest differences marked. left/right: Map(id -> tier index).
+  function sideBySide(tiers, left, right, byId, heads) {
+    const wrap = el('div', 'cmp');
+    const hd = el('div', 'cmp-row cmp-head'); hd.append(el('span', 'cmp-t'), el('b', null, heads[0]), el('b', null, heads[1])); wrap.appendChild(hd);
+    const gaps = [...left.keys()].filter((id) => right.has(id)).map((id) => [id, Math.abs(left.get(id) - right.get(id))]).filter(([, d]) => d > 0).sort((a, b) => b[1] - a[1]);
+    const top = gaps.length ? gaps[0][1] : 0;
+    const big = new Set(gaps.filter(([, d]) => d === top || d >= 2).slice(0, 3).map(([id]) => id));
+    const colors = tierColors(tiers.length);
+    tiers.forEach((x, i) => {
+      const row = el('div', 'cmp-row');
+      const t = el('span', 'cmp-t', x.name); t.style.background = colors[i]; row.appendChild(t);
+      for (const side of [left, right]) {
+        const c = el('div', 'cmp-cell');
+        const ids = [...side.keys()].filter((id) => side.get(id) === i && byId.has(id));
+        if (!ids.length) c.appendChild(el('span', 'empty', 'Nobody'));
+        for (const id of ids) c.appendChild(nameChip(byId.get(id), big.has(id) ? 'big' : left.get(id) !== right.get(id) ? 'off' : ''));
+        row.appendChild(c);
+      }
+      wrap.appendChild(row);
+    });
+    if (big.size) wrap.appendChild(el('p', 'cmp-key', 'Marked: the biggest differences.'));
+    return wrap;
   }
 
   // ================= one published list =================
@@ -604,14 +757,76 @@
     const sh = el('div', 'section-head'); sh.appendChild(el('h2', null, own ? 'Share your list' : 'Share this list')); sec.appendChild(sh);
     const url = 'https://hoopsmatic.com' + listHref(T.slug, L.id);
     sec.appendChild(shareBlock(T.title, L, url)); app.appendChild(sec);
-    const tools = el('div', 'tools');
     const custom = /^c:/.test(T.slug) ? T.slug.slice(2) : null;
+    // Stage B: the maker's own list gets "By the numbers", the differences
+    // from the list it challenged, and on a recurring board who moved.
+    if (own) await afterPublish(T, L, tiers, own);
+    const tools = el('div', 'tools');
     const a1 = el('a', 'btn', custom ? 'Rank this list yourself' : own ? 'Edit and republish' : 'Make your own list'); a1.href = custom ? BASE + 'list/?c=' + custom : BASE + T.slug + '/';
-    const a2 = el('a', null, "See the fans' consensus"); a2.href = custom ? BASE + 'list/?c=' + custom + '&view=consensus' : BASE + T.slug + '/consensus/'; a2.style.fontSize = '.85rem';
-    tools.append(a1, a2); app.appendChild(tools);
+    tools.appendChild(a1);
+    // CHALLENGE and REMIX (Stage B): the same players and tiers as this list,
+    // ranked fresh; or a custom list prefilled with this list's players.
+    if (!own) { const ch = el('a', 'btn ghost', 'Challenge this list'); ch.href = (custom ? BASE + 'list/?c=' + custom + '&' : BASE + T.slug + '/?') + 'challenge=' + encodeURIComponent(L.id); tools.appendChild(ch); }
+    if (!custom && customOpen(await loadConfig())) { const rx = el('a', 'linkbtn', 'Remix this board'); rx.href = BASE + 'make/?remix=' + encodeURIComponent(T.slug) + '&l=' + encodeURIComponent(L.id); tools.appendChild(rx); }
+    let n = null; try { const c = await api('counts'); n = custom ? null : (c.counts || {})[T.slug] || 0; } catch (e) { /* the link still works */ }
+    const a2 = el('a', null, n ? `See the fans' results (${n.toLocaleString('en-US')} ${n === 1 ? 'list' : 'lists'})` : "See the fans' results"); a2.href = custom ? BASE + 'list/?c=' + custom + '&view=consensus' : BASE + T.slug + '/consensus/'; a2.style.fontSize = '.85rem';
+    tools.appendChild(a2); app.appendChild(tools);
     app.appendChild(reportLink(url));
     if (own) makeAnother();
     badges(L.id, own);
+  }
+
+  // The maker's own list (Stage B, Jorge, Nov 26, 2026).
+  async function afterPublish(T, L, tiers, own) {
+    const custom = /^c:/.test(T.slug);
+    const pool = new Map((T.items || T.players.map(P)).map((p) => [p.id, p]));
+    const mineMap = new Map(); tiers.forEach((x, i) => { for (const id of x.ids) if (pool.has(id)) mineMap.set(id, i); });
+    // 7. By the numbers: the pool's data order cut into your tiers, side by side.
+    if (!custom && T.players && T.players.length && mineMap.size >= 2) {
+      const split = numbersSplit(T, tiers);
+      const sec = el('section', 'section by-numbers');
+      const h = el('div', 'section-head'); h.appendChild(el('h2', null, 'By the numbers')); sec.appendChild(h);
+      sec.appendChild(el('p', 'note-s', 'Your players in the order the pool was picked from our data, cut into your tiers (the same number in each), next to your list.'));
+      for (const line of closestCalls(T, tiers, split, pool, L.id, true)) sec.appendChild(el('p', 'call', line));
+      sec.appendChild(sideBySide(tiers, mineMap, split.at, pool, ['Your list', 'By the numbers']));
+      app.appendChild(sec);
+    }
+    // 9. A challenge: where you and the list you challenged differ.
+    const chId = (store.get('tl-challenged') || {})[L.id];
+    if (chId) {
+      try {
+        const O = await api('list/' + chId), ot = tiersOf(O.tiers);
+        const other = new Map(); ot.forEach((x, i) => { for (const id of x.ids) if (pool.has(id)) other.set(id, i); });
+        const same = [...mineMap.keys()].filter((id) => other.get(id) === mineMap.get(id)).length;
+        const sec = el('section', 'section challenge-result');
+        const h = el('div', 'section-head'); h.appendChild(el('h2', null, `You vs. ${O.name ? O.name : 'the list you challenged'}`)); sec.appendChild(h);
+        sec.appendChild(el('p', 'call', same === mineMap.size ? 'Tier for tier, the same list.' : `You agree on ${same} of ${mineMap.size}.`));
+        sec.appendChild(sideBySide(tiers, mineMap, other, pool, ['Yours', O.name ? `${O.name}'s` : 'Theirs']));
+        const a = el('a', 'linkbtn', 'See their list'); a.href = listHref(T.slug, O.id); sec.appendChild(a);
+        app.appendChild(sec);
+      } catch (e) { /* their list may have been removed */ }
+    }
+    // 12. A recurring board: who moved since your previous list here.
+    if (T.recurring) {
+      const prev = history().filter((x) => x.slug === T.slug && x.id !== L.id && x.at < L.created + 60000).pop();
+      if (prev) {
+        try {
+          const O = await api('list/' + prev.id), ot = tiersOf(O.tiers);
+          const before = new Map(); ot.forEach((x, i) => { for (const id of x.ids) before.set(id, scoreAt(i, ot.length)); });
+          const now = new Map(); tiers.forEach((x, i) => { for (const id of x.ids) now.set(id, scoreAt(i, tiers.length)); });
+          const moves = [...now.keys()].filter((id) => pool.has(id)).map((id) => [id, before.has(id) ? now.get(id) - before.get(id) : null]);
+          const up = moves.filter(([, d]) => d > 0).sort((a, b) => b[1] - a[1]), down = moves.filter(([, d]) => d < 0).sort((a, b) => a[1] - b[1]);
+          const fresh = moves.filter(([, d]) => d === null), gone = [...before.keys()].filter((id) => pool.has(id) && !now.has(id));
+          const sec = el('section', 'section moved');
+          const h = el('div', 'section-head'); h.appendChild(el('h2', null, `Who moved since ${fmtDate(O.created)}`)); sec.appendChild(h);
+          const row = (label, ids, cls) => { if (!ids.length) return; const r = el('div', 'move-row ' + cls); r.appendChild(el('b', null, label)); for (const id of ids) r.appendChild(nameChip(pool.get(id))); sec.appendChild(r); };
+          row('Up', up.map(([id]) => id), 'up'); row('Down', down.map(([id]) => id), 'down'); row('New on your list', fresh.map(([id]) => id), 'new'); row('Off your list', gone, 'gone');
+          if (!up.length && !down.length && !fresh.length && !gone.length) sec.appendChild(el('p', 'call', 'Nobody moved. Same list as last time.'));
+          const a = el('a', 'linkbtn', 'See your previous list'); a.href = listHref(T.slug, O.id); sec.appendChild(a);
+          app.appendChild(sec);
+        } catch (e) { /* the old list may have been removed */ }
+      }
+    }
   }
 
   // After publishing: "Make another", three ideas this browser hasn't used.
@@ -760,14 +975,27 @@
       const m = el('div', 'msg'); m.appendChild(el('b', null, 'Coming soon')); m.append('Making your own list opens soon. Meanwhile, rank one of ours.');
       m.appendChild(el('br')); const a = el('a', 'btn', 'All tier lists'); a.href = BASE; m.appendChild(a); app.appendChild(m); return;
     }
-    const draft = store.get('tl-make') || {};
+    // REMIX (Stage B): /make/?remix=<board>[&l=<list>]: a custom list prefilled
+    // with that list's players (or the board's top 25 by its pick order), in a
+    // draft of its own (tl-remix-<board>), published with via "remix".
+    const qs = new URLSearchParams(location.search);
+    const remixT = qs.get('remix') ? (await loadTemplates(), templateOf(qs.get('remix'))) : null;
+    const DKEY = remixT ? 'tl-remix-' + remixT.slug : 'tl-make';
+    if (remixT && !store.get(DKEY)) {
+      let ids = remixT.players.slice().sort((a, b) => a[5] - b[5]).slice(0, 25).map((r) => r[0]);
+      const l = qs.get('l');
+      if (l && /^[A-Za-z0-9]{8}$/.test(l)) { try { const L = await api('list/' + l); if (L.slug === remixT.slug) ids = tiersOf(L.tiers).flatMap((x) => x.ids); } catch (e) { /* the top 25 then */ } }
+      const inPool = new Set(remixT.players.map((r) => r[0]));
+      store.set(DKEY, { title: `${remixT.title}, remixed`.slice(0, TITLE_MAX), items: ids.filter((x) => inPool.has(x)).slice(0, MAX_ITEMS).map((p) => ({ p })), idea: null });
+    }
+    const draft = store.get(DKEY) || {};
     let title = typeof draft.title === 'string' ? draft.title.slice(0, TITLE_MAX) : '';
     let items = Array.isArray(draft.items) ? draft.items.filter((x) => x && (x.p || x.t || x.x)).slice(0, MAX_ITEMS) : [];
     let idea = typeof draft.idea === 'string' ? draft.idea : null;
-    const save = () => store.set('tl-make', { title, items, idea });
+    const save = () => store.set(DKEY, { title, items, idea });
     const nav = el('nav', 'tabs'); const back = el('a', null, 'All tier lists'); back.href = BASE; nav.appendChild(back); app.appendChild(nav);
-    app.appendChild(el('h1', null, 'Make your own tier list'));
-    app.appendChild(el('p', 'subtitle', 'Give it a title, add 3 to 100 items (NBA players, teams or anything you type), then rank them S to D.'));
+    app.appendChild(el('h1', null, remixT ? `Remix: ${remixT.title}` : 'Make your own tier list'));
+    app.appendChild(el('p', 'subtitle', remixT ? 'Your own version of the board: change the title, take players off, add anyone or anything (3 to 100 items), then rank them.' : 'Give it a title, add 3 to 100 items (NBA players, teams or anything you type), then rank them S to D.'));
     // Ideas: six at a time, in the page (wrapping rows), "More ideas" for the next six.
     const s0 = el('section', 'section');
     const h0 = el('div', 'section-head'); h0.appendChild(el('h2', null, 'Ideas')); s0.appendChild(h0);
@@ -872,8 +1100,8 @@
     q.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const first = results.querySelector('.res'); if (first) first.click(); } });
     clear.addEventListener('click', () => { items = []; title = ''; ti.value = ''; save(); draw(); });
     go.addEventListener('click', () => {
-      const T = { slug: 'c:new', title: ti.value.trim().slice(0, TITLE_MAX), blurb: '', idea, items: items.map((x, i) => ({ ...asP(x), id: 'i' + i })), make: items.map((x) => (x.p ? { p: x.p } : x.t ? { t: x.t } : { x: x.x })) };
-      store.set('tl-rank-c:new', null);
+      const T = { slug: remixT ? 'c:remix-' + remixT.slug : 'c:new', draftKey: DKEY, ...(remixT ? { remix: remixT.slug } : {}), title: ti.value.trim().slice(0, TITLE_MAX), blurb: '', idea, items: items.map((x, i) => ({ ...asP(x), id: 'i' + i })), make: items.map((x) => (x.p ? { p: x.p } : x.t ? { t: x.t } : { x: x.x })) };
+      store.set('tl-rank-' + T.slug, null);
       rank(T); window.scrollTo(0, 0);
     });
     draw();
@@ -897,7 +1125,17 @@
     const T = { slug: 'c:' + cid, title: C.title, blurb: '', items: C.items.map(PC) };
     if (L) return listView(T, L.id, L);
     if (qs.get('view') === 'consensus') return consensus(T);
+    const ch = qs.get('challenge');
+    if (ch && /^[A-Za-z0-9]{8}$/.test(ch)) return challenge(T, ch);
     return rank(T);
+  }
+
+  // Challenge a published list (Stage B): load it, then rank its players.
+  async function challenge(T, id) {
+    let L;
+    try { L = await api('list/' + id); } catch (e) { return rank(T); }
+    if (L.slug !== T.slug) return rank(T);
+    return rank(T, { challenge: L });
   }
 
   // ================= the fans' consensus =================
@@ -912,16 +1150,41 @@
       sub.textContent = T.blurb;
       const m = el('div', 'msg'); m.appendChild(el('b', null, "The consensus couldn't load.")); m.append('Refresh to try again.'); app.appendChild(m); return;
     }
-    if (!C.ready) {
+    // FAN RESULTS (Stage B, Jorge, Nov 26, 2026). No lists yet: the board by
+    // the numbers and a nudge to be first. Under 10: "Early results", the
+    // average so far. From 10: the consensus and the most divisive players.
+    const need = C.need || NEED;
+    const lists = (k) => `${k.toLocaleString('en-US')} ${k === 1 ? 'list' : 'lists'}`;
+    if (!C.lists || !C.players || !C.players.length) {
       sub.textContent = T.blurb;
       const m = el('div', 'msg');
-      m.appendChild(el('b', null, 'Not enough lists yet'));
-      m.append(`${C.lists} of ${C.need || NEED} lists so far. The fans' consensus appears once ${C.need || NEED} people have ${custom ? 'ranked this list' : 'published theirs'}.`);
+      m.appendChild(el('b', null, 'No lists yet'));
+      m.append(`Be the first. Rank it, publish, and share your link: results show up here as lists come in, and the fans' consensus settles at ${need}.`);
       m.appendChild(el('br'));
       const a = el('a', 'btn', custom ? 'Rank this list yourself' : 'Make your list'); a.href = custom ? BASE + 'list/?c=' + custom : BASE + T.slug + '/'; m.appendChild(a);
-      app.appendChild(m); return;
+      app.appendChild(m);
+      if (!custom && T.players) {
+        // The top 10 by the numbers, cut into the board's tiers as evenly as they go.
+        const names = tiersFor(T), top = T.players.slice().sort((a, b) => a[5] - b[5]).slice(0, QUICK).map((r) => r[0]);
+        const k = names.length, tiers = names.map((n, i) => ({ name: n, ids: top.slice(Math.round((i * top.length) / k), Math.round(((i + 1) * top.length) / k)) }));
+        const pool = new Map(T.players.map((r) => [r[0], P(r)]));
+        const split = numbersSplit(T, tiers);
+        const sec = el('section', 'section by-numbers');
+        const h = el('div', 'section-head'); h.appendChild(el('h2', null, 'By the numbers')); sec.appendChild(h);
+        sec.appendChild(el('p', 'note-s', 'The top 10 in the order the pool was picked from our data, cut into the board\'s tiers. Where would you move them?'));
+        for (const line of closestCalls(T, tiers, split, pool, T.slug, false)) sec.appendChild(el('p', 'call', line));
+        const { b, zones } = board('', tiers.map((x) => x.name), tiers.map((_, i) => 'n' + i));
+        const lab = new Map(tileLabels(top.map((id) => ({ ...pool.get(id) }))).map((p) => [p.id, p]));
+        tiers.forEach((x, i) => { for (const id of x.ids) zones['n' + i].appendChild(tile(lab.get(id), { link: true })); });
+        sec.appendChild(b); app.appendChild(sec);
+      }
+      return;
     }
-    sub.textContent = `The average of ${C.lists.toLocaleString('en-US')} published lists on one scale, whatever their tiers: a list's top tier scores 100, its bottom tier 0, the rest evenly between, and each player is averaged over the lists that ranked him. S from 87.5, A from 62.5, B from 37.5, C from 12.5. ${T.blurb || ''}`;
+    const early = !C.ready;
+    if (early) {
+      app.querySelector('h1').textContent = `${T.title}: early results`;
+      sub.textContent = `Early results: ${lists(C.lists)} so far. The fans' consensus settles at ${need}; until then a few lists can swing it. Each player is averaged over the lists that ranked him: a list's top tier scores 100, its bottom tier 0. ${T.blurb || ''}`;
+    } else sub.textContent = `The average of ${C.lists.toLocaleString('en-US')} published lists on one scale, whatever their tiers: a list's top tier scores 100, its bottom tier 0, the rest evenly between, and each player is averaged over the lists that ranked him. S from 87.5, A from 62.5, B from 37.5, C from 12.5. ${T.blurb || ''}`;
     // The written intro (built by the server from the votes; the page's HTML carries it too).
     if (C.intro) app.insertBefore(el('p', 'intro', C.intro), sub);
     const pl = new Map((T.items || T.players.map(P)).map((p) => [p.id, p]));
@@ -947,9 +1210,26 @@
       rows.appendChild(r);
     });
     sec.appendChild(rows); app.appendChild(sec);
+    // Most divisive (from 10 lists): the widest spread of scores.
+    if (!early && C.divisive && C.divisive.length) {
+      const ds = el('section', 'section divisive');
+      const dh = el('div', 'section-head'); dh.appendChild(el('h2', null, 'Most divisive players')); dh.appendChild(el('span', 'count', 'where the lists disagree most')); ds.appendChild(dh);
+      const dr = el('div', 'rows');
+      for (const x of C.divisive) {
+        const p = byId.get(x.id); if (!p) continue;
+        const r = el('div', 'row');
+        r.appendChild(frame(p));
+        const nm = el('span', 'nm'); const a = el(p.link ? 'a' : 'span', p.link ? null : 'tx', splitName(p.name).filter(Boolean).join(' ')); if (p.link) a.href = p.link; nm.appendChild(a);
+        nm.appendChild(el('small', null, `${Math.round(x.top * 100)}% put him in their top tier, ${Math.round(x.low * 100)}% in the bottom half (${lists(x.n)})`)); r.appendChild(nm);
+        dr.appendChild(r);
+      }
+      ds.appendChild(dr); app.appendChild(ds);
+    }
     const tools = el('div', 'tools');
     const a1 = el('a', 'btn', custom ? 'Rank this list yourself' : 'Make your list'); a1.href = custom ? BASE + 'list/?c=' + custom : BASE + T.slug + '/';
-    tools.appendChild(a1); app.appendChild(tools);
+    tools.appendChild(a1);
+    if (!custom && customOpen(await loadConfig())) { const rx = el('a', 'linkbtn', 'Remix this board'); rx.href = BASE + 'make/?remix=' + encodeURIComponent(T.slug); tools.appendChild(rx); }
+    app.appendChild(tools);
   }
 
   // ================= start =================
@@ -962,8 +1242,9 @@
       const T = templateOf(slug);
       if (!T) return;
       if (page === 'consensus') return await consensus(T);
-      const l = new URLSearchParams(location.search).get('l');
+      const qs = new URLSearchParams(location.search), l = qs.get('l'), ch = qs.get('challenge');
       if (l && /^[A-Za-z0-9]{8}$/.test(l)) return await listView(T, l);
+      if (ch && /^[A-Za-z0-9]{8}$/.test(ch)) return await challenge(T, ch);
       rank(T);
     } catch (e) {
       const m = el('div', 'msg'); m.appendChild(el('b', null, "This page couldn't load.")); m.append('Refresh to try again.'); app.appendChild(m);
