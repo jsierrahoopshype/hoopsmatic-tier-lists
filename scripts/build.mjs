@@ -67,8 +67,9 @@ for (const t of D.templates) {
   });
 }
 
-// Remove page folders of templates that no longer exist (never fonts/).
-const keep = new Set(D.templates.map((t) => t.slug).concat(['fonts', 'make', 'list']));
+// Remove page folders of templates that no longer exist (never fonts/ or stats/,
+// the Stage B stats panel's data from scripts/build-templates.mjs).
+const keep = new Set(D.templates.map((t) => t.slug).concat(['fonts', 'make', 'list', 'stats']));
 for (const f of readdirSync(ROOT + 'public')) if (statSync(ROOT + 'public/' + f).isDirectory() && !keep.has(f)) rmSync(ROOT + 'public/' + f, { recursive: true });
 const prevHtml = {};
 for (const path of Object.keys(pages)) { const f = ROOT + 'public/' + path.replace(/^\/tier-lists\//, '') + 'index.html'; if (existsSync(f)) prevHtml[path] = readFileSync(f, 'utf8'); }

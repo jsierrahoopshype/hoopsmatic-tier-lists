@@ -1,5 +1,5 @@
 {
- "_about": "How each template is presented (Jorge, Nov 26, 2026): cta = the button that names the board; tiers = its preset tier names, top first (missing: S to D); catalog groups in order; logo and color (team boards: the team's logo, our own file, and its solid colour for the homepage card). scripts/build-templates.mjs copies these into public/templates.json.",
+ "_about": "How each template is presented (Jorge, Nov 26, 2026): cta = the button that names the board; tiers = its preset tier names, top first (missing: S to D); catalog groups in order; logo and color (team boards: the team's logo, our own file, and its solid colour for the homepage card). scripts/build-templates.mjs copies these into public/templates.json. recurring: a board fans come back to during the season (Stage B, Nov 26, 2026): it offers to reopen the reader's previous list and shows who moved.",
  "groups": {
   "This season": "This season",
   "All-time": "All-time",
@@ -21,7 +21,8 @@
     "MVP favorite",
     "In the race",
     "Outside the race"
-   ]
+   ],
+   "recurring": true
   },
   "2026-27-rookie-of-the-year-race": {
    "cta": "Rank the rookie race",
@@ -29,7 +30,8 @@
     "Favorite",
     "In the mix",
     "Long shot"
-   ]
+   ],
+   "recurring": true
   },
   "best-players-right-now": {
    "cta": "Rank the best right now"

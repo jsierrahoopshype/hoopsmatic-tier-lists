@@ -22,9 +22,9 @@
 //
 // Team under each name: the era name for the template's window (or franchise),
 // from rules/franchises.json (Minneapolis Lakers, Seattle SuperSonics...).
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { buildPlayers, unitName } from './lib/players.mjs';
+import { buildPlayers, unitName, seasonLabel } from './lib/players.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
 const src = (id) => JSON.parse(readFileSync(`${ROOT}.cache/sources/${id}.json`, 'utf8'));
@@ -325,7 +325,8 @@ const templates = out.map(({ t, pool }) => {
   // The catalog row's picture: a team board's logo; a draft class's No. 1 pick.
   const no1 = t.slug.endsWith('-draft-class') ? pool.find((p) => p.pick === 1 && p.draftYear === +t.slug.slice(0, 4)) : null;
   return { slug: t.slug, title: t.title, group: BOARDS.groups[t.group] || t.group, blurb: t.blurb, cta: bd.cta || 'Rank them', ...(bd.tiers ? { tiers: bd.tiers } : {}),
-    ...(bd.logo ? { logo: bd.logo, color: bd.color } : {}), ...(no1 ? { no1: no1.id } : {}), players: list };
+    ...(bd.logo ? { logo: bd.logo, color: bd.color } : {}), ...(no1 ? { no1: no1.id } : {}), ...(bd.recurring ? { recurring: true } : {}),
+    ...(t.code || t.slug === '2026-27-mvp-race' || t.slug === '2026-27-rookie-of-the-year-race' ? { stats: true } : {}), players: list };
 });
 const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (isNaN(a) ? a.localeCompare(b) : a - b)));
 writeFileSync(ROOT + 'data/nba-ids.json', JSON.stringify(sorted(idCache)) + '\n');
@@ -334,6 +335,64 @@ writeFileSync(ROOT + 'public/templates.json', JSON.stringify({
   _about: 'Tier Lists templates (scripts/build-templates.mjs). players, shown alphabetically: [id, name, NBA.com person id with a real photo or 0, HoopsMatic page, team as it was, order (1 = best, how the pool was picked; a top 10/25/50 list ranks the first N)]. The tier-lists server checks every published list against this file.',
   v: 1, tiers: ['S', 'A', 'B', 'C', 'D'], templates,
 }) + '\n');
+// STATS PANEL (Stage B, Jorge, Nov 26, 2026): public/stats/<slug>.json, our
+// data only, its scope labelled. MVP and Rookie races: this season's per-game
+// stats, games and his team's record. Franchise boards: what he did with that
+// team (seasons, games, per-game stats) and his honors there (an award counts
+// for the team he played the most games for that season; a title, for his
+// playoff team). Other boards have no panel.
+{
+  const DATA_DAY = 'Nov. 13';   // data/sources.lock.json pinned (player stats and awards)
+  const STAND_DAY = new Date(STAND.dates[STAND.dates.length - 1] + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).replace(/^(Jan|Feb|Aug|Oct|Nov|Dec)/, '$1.').replace(/^Sep/, 'Sept.');
+  const r1 = (x) => Math.round(x * 10) / 10;
+  const pct = (m, a) => (a ? Math.round((m / a) * 1000) / 10 : null);
+  const line = (ss) => {
+    // Steals and blocks were first kept in 1973-74, threes from 1979-80,
+    // rebounds from 1950-51: each per-game number covers only the seasons
+    // that kept it (none of them: no number, never a 0).
+    const sum = (k, from = 0) => ss.reduce((a, s) => a + (s.y >= from ? s[k] || 0 : 0), 0), gp = sum('gp');
+    const pg = (k, from) => { const g = sum('gp', from); return g ? r1(sum(k, from) / g) : null; };
+    return gp ? { gp, pts: pg('pts'), reb: pg('reb', 1951), ast: pg('ast'), stl: pg('stl', 1974), blk: pg('blk', 1974), fg: pct(sum('fgm'), sum('fga')), tp: sum('tpa', 1980) ? pct(sum('tpm', 1980), sum('tpa', 1980)) : null } : null;
+  };
+  const mostGames = (p, y) => { const rows = p.seasons.filter((s) => s.y === y); let b = null; for (const r of rows) if (!b || r.gp >= b.gp) b = r; return b; };
+  const TEAMNAME = Object.fromEntries(TEAMS.map(([a, n]) => [a.toUpperCase(), n]));
+  mkdirSync(ROOT + 'public/stats', { recursive: true });
+  let files = 0;
+  for (const { t, pool } of out) {
+    const season = t.slug === '2026-27-mvp-race' || t.slug === '2026-27-rookie-of-the-year-race';
+    if (!season && !t.code) continue;
+    const players = {};
+    for (const p of pool) {
+      if (season) {
+        const l = line(p.seasons.filter((s) => s.y === NOW)); if (!l) continue;
+        const code = teamNow(p), rec = REC[code];
+        players[p.id] = { ...l, team: TEAMNAME[code] || code || '', ...(rec ? { rec: `${rec[0]}-${rec[1]}` } : {}) };
+      } else {
+        const on = (u) => u && u.startsWith(t.code + '|');
+        const ss = p.seasons.filter((s) => on(s.unit)); const l = line(ss); if (!l) continue;
+        const ys = [...new Set(ss.map((s) => s.y))].sort((a, b) => a - b);
+        const there = (y) => on(mostGames(p, y)?.unit);
+        const n = (arr) => arr.filter((x) => (x.units || [x.unit]).some(on)).length;
+        const honors = [];
+        const add2 = (k, one, many) => { if (k) honors.push(k === 1 ? one : `${k} ${many}`); };
+        add2(p.rings.filter((x) => on(x.unit)).length, '1 title', 'titles');
+        add2(p.mvp.filter((y) => there(+y)).length, 'MVP', 'MVPs');
+        add2(p.fmvp.filter((y) => there(+y)).length, 'Finals MVP', 'Finals MVPs');
+        add2(p.dpoy.filter((y) => there(+y)).length, 'Defensive Player of the Year', 'Defensive Player of the Year awards');
+        add2(n(p.allNba), 'All-NBA', 'All-NBA');
+        add2(n(p.allStar), 'All-Star', 'All-Star');
+        add2(n(p.allDefense), 'All-Defensive', 'All-Defensive');
+        players[p.id] = { ...l, yrs: `${seasonLabel(ys[0])} to ${seasonLabel(ys[ys.length - 1])}`, seasons: ys.length, honors };
+      }
+    }
+    const team = t.code ? TEAMNAME[t.code] || t.title.replace(/ all-time$/, '') : '';
+    const scope = season ? `2026-27 regular season, per game, our data as of ${DATA_DAY}. Team record as of ${STAND_DAY}.`
+      : `With the ${team} only: regular season, per game, and honors won there. Our data as of ${DATA_DAY}.`;
+    writeFileSync(ROOT + `public/stats/${t.slug}.json`, JSON.stringify({ slug: t.slug, kind: season ? 'season' : 'team', scope, players }) + '\n');
+    files++;
+  }
+  console.log(`stats: ${files} boards`);
+}
 // The homepage's debates (rules/hero.json): every board and player checked,
 // copied to public/hero.json with the catalog's group order.
 {
@@ -348,7 +407,11 @@ writeFileSync(ROOT + 'public/templates.json', JSON.stringify({
     if (/\u2014|\u2013/.test(x.question)) problems.push(`rules/hero.json ${x.id}: no long dashes`);
   }
   if (H.debates.length < 20) problems.push('rules/hero.json: at least 20 debates');
-  writeFileSync(ROOT + 'public/hero.json', JSON.stringify({ _about: 'The homepage (rules/hero.json, rules/boards.json).', inSeasonWeight: H.inSeasonWeight || 3, debates: H.debates, groups: BOARDS.groupOrder }) + '\n');
+  for (const [wk, ids] of Object.entries((H.weekly && H.weekly.override) || {})) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(wk) || new Date(wk + 'T12:00:00Z').getUTCDay() !== 1) problems.push(`rules/hero.json weekly.override ${wk}: a Monday, YYYY-MM-DD`);
+    for (const id of ids) if (!H.debates.some((x) => x.id === id)) problems.push(`rules/hero.json weekly.override ${wk}: no debate ${id}`);
+  }
+  writeFileSync(ROOT + 'public/hero.json', JSON.stringify({ _about: 'The homepage (rules/hero.json, rules/boards.json).', inSeasonWeight: H.inSeasonWeight || 3, weekly: H.weekly || null, debates: H.debates, groups: BOARDS.groupOrder }) + '\n');
 }
 if (problems.length) { console.error(problems.join('\n')); process.exit(1); }
 console.log(`templates ${templates.length}, player slots ${slots}, with a real photo ${photo} (${(100 * photo / slots).toFixed(1)}%), name-only ${slots - photo}`);
