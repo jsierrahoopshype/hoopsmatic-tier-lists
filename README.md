@@ -14,6 +14,8 @@ node scripts/build.mjs              # the pages
 node --test test/*.test.mjs
 ```
 
+Weekly refresh: `.github/workflows/refresh.yml` (Mondays 05:47 UTC) runs the same steps with `pull-data.mjs --latest`, commits what changed and publishes Pages.
+
 Launch: Sunday, Nov 30, 2026, 15:00 Madrid = 9:00 AM ET (`rules/launch.json`, hoopsmatic-worker `TIER_LISTS_LAUNCH`, tier-lists-server `LAUNCH`). Indexing, the sitemap, the menu row, the games roster entry and the privacy paragraph switch on by themselves at that moment, and the consensus starts from zero (lists published before it stop counting and are deleted). Before that every page is noindex. Ranking pages and individual lists are always noindex; a consensus page is indexable only with 25+ lists.
 
 Badges: game id `tierlists` in hoopsmatic-badges. From launch each publish reply carries a sealed receipt; the list's page passes it to `/hoopsmatic-games.js` (`HMGames.badgeResult`), which shows the badge card in the page.
