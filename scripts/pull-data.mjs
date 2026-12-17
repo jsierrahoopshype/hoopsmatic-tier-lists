@@ -18,7 +18,9 @@ mkdirSync(ROOT + '.cache/sources', { recursive: true });
 const latest = process.argv.includes('--latest');
 const heads = {};
 const head = (repo) => heads[repo] ??= execFileSync('git', ['ls-remote', `https://github.com/${repo}.git`, 'HEAD'], { encoding: 'utf8' }).split(/\s/)[0];
-const rowsOf = (j) => (Array.isArray(j) ? j.length : Array.isArray(j.players) ? j.players.length : Object.keys(j.seasons || j.slugs?.player || j).length);
+// seasons before players: the Salary Finder's data.json (rows = its seasons)
+// also carries a players list since Dec 2026.
+const rowsOf = (j) => (Array.isArray(j) ? j.length : Array.isArray(j.seasons) ? j.seasons.length : Array.isArray(j.players) ? j.players.length : Object.keys(j.seasons || j.slugs?.player || j).length);
 if (latest) for (const s of lock.sources) s.commit = head(s.repo);
 if (latest) lock.births.commit = head(lock.births.repo);
 

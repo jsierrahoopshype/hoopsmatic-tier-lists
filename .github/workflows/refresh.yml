@@ -1,0 +1,50 @@
+# Weekly data refresh. Moves every pin in data/sources.lock.json to its
+# repo's latest commit (pull-data.mjs --latest refuses a file whose rows fell
+# by more than 10%), rebuilds the template pools (scripts/build-templates.mjs,
+# with rules/edits.json applied as before) and the pages, and runs the tests.
+# This season's templates (MVP race, Rookie race, best right now, best young)
+# follow the new stats; published lists stay as they are. Commits to main
+# only if something changed, then publishes Pages (a push made with
+# GITHUB_TOKEN starts no other workflow).
+name: Weekly data refresh
+on:
+  schedule:
+    - cron: '47 5 * * 1'   # Mondays 05:47 UTC
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: refresh
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/pull-data.mjs --latest
+      - run: node scripts/build-templates.mjs
+      - run: node scripts/build.mjs
+      - run: node --test test/*.test.mjs
+      - name: Commit if anything changed
+        id: commit
+        run: |
+          if [ -z "$(git status --porcelain -- data public)" ]; then echo "No change."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data public
+          git commit -m "Weekly data refresh: $(date -u +%F)"
+          git pull --rebase origin main
+          git push origin HEAD:main
+          echo "pushed=1" >> "$GITHUB_OUTPUT"
+      - name: Publish
+        if: steps.commit.outputs.pushed == '1'
+        run: gh workflow run pages.yml --ref main
+        env:
+          GH_TOKEN: ${{ github.token }}
