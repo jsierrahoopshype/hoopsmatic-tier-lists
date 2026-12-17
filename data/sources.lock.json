@@ -5,52 +5,52 @@
    "id": "bio",
    "repo": "jsierrahoopshype/nba-player-data",
    "path": "bio.json",
-   "commit": "e61c03828b86c9245290e84bb6a526fae1634cc8",
-   "sha256": "5cc5eb187d1bb430c15415066a98e78ac48f1e0ea9f022b319603f6172f4d9ac",
-   "bytes": 690944,
-   "rows": 5158
+   "commit": "bbf9204d756b5da1c8417ddc96306f3f7a2dca51",
+   "sha256": "3c082934ae4940741ce6c7a7db70bf8fc0fad32c9f7c24489501168a53ae3bc8",
+   "bytes": 692143,
+   "rows": 5167
   },
   {
    "id": "awards",
    "repo": "jsierrahoopshype/nba-player-data",
    "path": "awards.json",
-   "commit": "e61c03828b86c9245290e84bb6a526fae1634cc8",
-   "sha256": "6d29babd40a64057964d0055cb7fea0bf701a1ac86baeebeacdc4f3b8519b560",
-   "bytes": 1123862,
-   "rows": 10648
+   "commit": "bbf9204d756b5da1c8417ddc96306f3f7a2dca51",
+   "sha256": "9e351bcdf47fab670f55a19be219a1508bd7eaa9150f0fc79dd977802968ff7e",
+   "bytes": 1128323,
+   "rows": 10686
   },
   {
    "id": "rsStats",
    "repo": "jsierrahoopshype/nba-player-data",
    "path": "rsStats.json",
-   "commit": "e61c03828b86c9245290e84bb6a526fae1634cc8",
-   "sha256": "b591c919ce43c34a752496ac1ba9081e78af6e965839e0804f6281b9e0154f0b",
-   "bytes": 15554356,
-   "rows": 29195
+   "commit": "bbf9204d756b5da1c8417ddc96306f3f7a2dca51",
+   "sha256": "461272cc65a5b2be6c04af00e799c682893fecb90d11d1ccc994b12456854512",
+   "bytes": 15578322,
+   "rows": 29233
   },
   {
    "id": "poStats",
    "repo": "jsierrahoopshype/nba-player-data",
    "path": "poStats.json",
-   "commit": "e61c03828b86c9245290e84bb6a526fae1634cc8",
-   "sha256": "ee52576154df9136533cb5cd4f02412eddb62819f4b684242383364c11be91bd",
-   "bytes": 6176197,
+   "commit": "bbf9204d756b5da1c8417ddc96306f3f7a2dca51",
+   "sha256": "3c700211470414fef09d647efd1ef6193ee78887b04541db246705d20560b422",
+   "bytes": 6176206,
    "rows": 11749
   },
   {
    "id": "ssf",
    "repo": "jsierrahoopshype/salary-season-finder",
    "path": "data/data.json",
-   "commit": "64d1599d6e28117eea47e126d4ec305ea56ea866",
-   "sha256": "7e861ae909ab7faed6b6b41250367c4191a41570af69e9cc5865a6de34e0235f",
-   "bytes": 10948678,
-   "rows": 18855
+   "commit": "0b3063b6e46c7579450989c0fd6c6807188bc8ab",
+   "sha256": "1e3610750bb79d0a5d2b2ad08465f6c254b942da986fc38b1fcd9836987db9dd",
+   "bytes": 10958450,
+   "rows": 18870
   },
   {
    "id": "slugs",
    "repo": "jsierrahoopshype/salary-season-finder",
    "path": "data/slugs.json",
-   "commit": "64d1599d6e28117eea47e126d4ec305ea56ea866",
+   "commit": "0b3063b6e46c7579450989c0fd6c6807188bc8ab",
    "sha256": "b35f528c335da439edbb5cf0ed06d628f991a7e5867ad29c07c4c70e52e302be",
    "bytes": 131623,
    "rows": 3407
@@ -59,25 +59,25 @@
    "id": "careers",
    "repo": "jsierrahoopshype/nba-career-map",
    "path": "data/players/nba_players_careers.json",
-   "commit": "d645f20e63b07d8987abd228ee23d71ac650d339",
-   "sha256": "c4372a0eadd9528427b1c451baa622baa748587d557aeaf5964ad9db853195d6",
-   "bytes": 8652248,
-   "rows": 5196
+   "commit": "08de7f9f786818574b26c2707f1a22254d694a67",
+   "sha256": "0def015321060b91311955d9365b60b185626c8d27395c83c2667b171a5372f8",
+   "bytes": 8717542,
+   "rows": 5197
   },
   {
    "id": "hsPlayers",
    "repo": "jsierrahoopshype/nba-headshots",
    "path": "players/metadata/players.json",
-   "commit": "ce95ee4d1a3d28e0f386133e18e0f00cf06bf7b5",
-   "sha256": "c2d2ec30377332e93f6c91e1716bc77492e77e61f6d0c80272e1f53f928b84c6",
-   "bytes": 314504,
+   "commit": "49243c973c7cc0eec975ab97b24c45f3fa18c89b",
+   "sha256": "190a05595a0fb809b063dc50b8aa84536063ce2b31c684c83b21459cff68009f",
+   "bytes": 314519,
    "rows": 692
   },
   {
    "id": "teams",
    "repo": "jsierrahoopshype/nba-headshots",
    "path": "teams/metadata/teams.json",
-   "commit": "ce95ee4d1a3d28e0f386133e18e0f00cf06bf7b5",
+   "commit": "49243c973c7cc0eec975ab97b24c45f3fa18c89b",
    "sha256": "e2c8444c31c18bd4e277aa9aa942cf6dab2afc7e96b17186d0408958839867cb",
    "bytes": 9375,
    "rows": 30
@@ -86,16 +86,16 @@
    "id": "combine",
    "repo": "jsierrahoopshype/nba-player-data",
    "path": "combine-v3.json",
-   "commit": "b6e6e34fa7e530efbfe0b6a98c47f81215c54759",
-   "sha256": "d0f46e677adab388817b040e741141a68dd54f64843555ddc5d837c08c00ff18",
-   "bytes": 931806,
-   "rows": 1886
+   "commit": "bbf9204d756b5da1c8417ddc96306f3f7a2dca51",
+   "sha256": "48d570a00014341594a8e73fe65f7f2bd8eaea60b8e8e8a90d2feb8ea4230ad7",
+   "bytes": 934286,
+   "rows": 1891
   },
   {
    "id": "awardVotes",
    "repo": "jsierrahoopshype/nba-player-data",
    "path": "awardVotes.json",
-   "commit": "b6e6e34fa7e530efbfe0b6a98c47f81215c54759",
+   "commit": "bbf9204d756b5da1c8417ddc96306f3f7a2dca51",
    "sha256": "4b460b0503af3caa21c017cbe6b405b55bd9fe9c160681d2781ccb3fc2094599",
    "bytes": 330681,
    "rows": 3437
@@ -104,15 +104,15 @@
    "id": "standings",
    "repo": "jsierrahoopshype/nba-alt-standings",
    "path": "data/nights.json",
-   "commit": "7b2a9ca7c735a7259a9fbce8ec85097b580bdd73",
-   "sha256": "7ad48018efde2b73c004b444c657683a84ec7a6304b7780c9af749b1912e72b8",
-   "bytes": 45774,
+   "commit": "ade75e5473e3c3d3511fa02a65e4f7a7d05f9bd3",
+   "sha256": "87ce564af05342b20aa6e6fd6a8bfb95880375ee33b31e6caa1b6bad1a5fd7df",
+   "bytes": 70662,
    "rows": 5
   }
  ],
  "births": {
   "repo": "jsierrahoopshype/nba-born-died",
-  "commit": "dd1de9db0da0188ffb6e4f4013ae97869ce63d95",
+  "commit": "227750ce585b35d25aa91d0d2933d9f4f925aecb",
   "pages": "born/<year>/index.html (Birthplace column)"
  }
 }
